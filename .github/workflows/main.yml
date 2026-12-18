@@ -1,0 +1,883 @@
+name: Build Armoury UI APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Buat proyek Android (tampilan Armoury Crate)
+        run: |
+          set -e
+          mkdir -p app/src/main/java/com/lutfikreji/armoury app/src/main/res/values
+          cat > settings.gradle.kts <<'EOF_FILE'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "ArmouryUI"
+          include(":app")
+          EOF_FILE
+          cat > build.gradle.kts <<'EOF_FILE'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF_FILE
+          cat > gradle.properties <<'EOF_FILE'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          android.nonTransitiveRClass=true
+          kotlin.code.style=official
+          EOF_FILE
+          cat > app/build.gradle.kts <<'EOF_FILE'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.lutfikreji.armoury"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.lutfikreji.armoury"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF_FILE
+          cat > app/src/main/AndroidManifest.xml <<'EOF_FILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:tools="http://schemas.android.com/tools">
+
+              <uses-permission
+                  android:name="android.permission.PACKAGE_USAGE_STATS"
+                  tools:ignore="ProtectedPermissions" />
+
+              <queries>
+                  <package android:name="com.dts.freefiremax" />
+                  <package android:name="com.dts.freefireth" />
+                  <package android:name="com.mobile.legends" />
+                  <package android:name="com.tencent.ig" />
+                  <package android:name="com.miHoYo.GenshinImpact" />
+                  <package android:name="com.activision.callofduty.shooter" />
+                  <package android:name="com.HoYoverse.hkrpgoversea" />
+              </queries>
+
+              <application
+                  android:allowBackup="true"
+                  android:label="Pustaka Game"
+                  android:theme="@style/AppTheme">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF_FILE
+          cat > app/src/main/res/values/styles.xml <<'EOF_FILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+                  <item name="android:windowBackground">@android:color/black</item>
+                  <item name="android:statusBarColor">#02050C</item>
+                  <item name="android:navigationBarColor">#02050C</item>
+              </style>
+          </resources>
+          EOF_FILE
+          cat > app/src/main/java/com/lutfikreji/armoury/Views.kt <<'EOF_FILE'
+          package com.lutfikreji.armoury
+
+          import android.content.Context
+          import android.graphics.*
+          import android.graphics.drawable.Drawable
+          import android.view.MotionEvent
+          import android.view.View
+          import kotlin.math.*
+
+          val BG = 0xFF02050C.toInt()
+          val RED = 0xFFFF1F3D.toInt()
+          val BLUE = 0xFF1E6BFF.toInt()
+          val GRAY = 0xFF9AA0A6.toInt()
+
+          fun Context.dp(v: Float): Float = v * resources.displayMetrics.density
+          fun Context.sw(): Float = resources.displayMetrics.widthPixels.toFloat()
+          fun alphaOf(c: Int, a: Int): Int = (c and 0x00FFFFFF) or (a shl 24)
+
+          fun mk(color: Int, style: Paint.Style = Paint.Style.FILL, w: Float = 0f): Paint =
+              Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  this.color = color
+                  this.style = style
+                  strokeWidth = w
+                  strokeCap = Paint.Cap.ROUND
+                  strokeJoin = Paint.Join.ROUND
+              }
+
+          /** Tulisan vertikal ARMOURY CRATE (huruf bergaris tipis) di latar. */
+          class WatermarkView(c: Context) : View(c) {
+              private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  color = 0x33FFFFFF
+                  strokeWidth = c.dp(1.5f)
+                  textAlign = Paint.Align.CENTER
+                  typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+              }
+
+              override fun onDraw(cv: Canvas) {
+                  val letters = "ARMOURYCRATE"
+                  val lh = width * 0.11f
+                  p.textSize = lh / 0.72f
+                  val gap = lh * 1.42f
+                  val start = (height - gap * letters.length) / 2f
+                  for (i in letters.indices) {
+                      val cy = start + gap * (i + 0.5f)
+                      cv.drawText(letters[i].toString(), width / 2f, cy + lh / 2f, p)
+                  }
+              }
+          }
+
+          class TopBar(c: Context) : View(c) {
+              private val d = c.resources.displayMetrics.density
+              private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.WHITE
+                  textSize = c.sw() * 0.036f
+                  typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+              }
+              private val line = mk(0x66FFFFFF, Paint.Style.STROKE, 1.2f * d)
+              private val ic = mk(Color.WHITE, Paint.Style.STROKE, 1.8f * d)
+              private val dotP = mk(Color.WHITE)
+
+              var title: String = "Pustaka Game"
+                  set(v) {
+                      field = v
+                      invalidate()
+                  }
+
+              override fun onDraw(cv: Canvas) {
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+                  cv.drawText(title, 26f * d, h * 0.5f + tp.textSize * 0.35f, tp)
+
+                  val gx = w * 0.8f
+                  val gy = h * 0.46f
+                  val s = 8f * d
+                  val g = 3.5f * d
+                  for (i in 0..1) for (j in 0..1) {
+                      val x = gx - s - g / 2 + i * (s + g)
+                      val y = gy - s - g / 2 + j * (s + g)
+                      cv.drawRoundRect(x, y, x + s, y + s, 1.5f * d, 1.5f * d, ic)
+                  }
+                  val kx = w * 0.912f
+                  for (k in -1..1) cv.drawCircle(kx, gy + k * 7f * d, 2f * d, dotP)
+
+                  val path = Path().apply {
+                      moveTo(w * 0.02f, h * 0.55f)
+                      quadTo(w * 0.04f, h * 0.78f, w * 0.12f, h * 0.82f)
+                      lineTo(w * 0.88f, h * 0.82f)
+                      quadTo(w * 0.96f, h * 0.78f, w * 0.98f, h * 0.55f)
+                  }
+                  cv.drawPath(path, line)
+              }
+          }
+
+          class HexButton(
+              c: Context,
+              private val label: String,
+              private val col: Int,
+              private val icon: Int,
+              private val badge: Boolean
+          ) : View(c) {
+              private val d = c.resources.displayMetrics.density
+              private val strokeP = mk(col, Paint.Style.STROKE, 1.6f * d)
+              private val fillP = Paint(Paint.ANTI_ALIAS_FLAG)
+              private val glowP = mk(col, Paint.Style.STROKE, 3f * d).apply {
+                  maskFilter = BlurMaskFilter(6f * d, BlurMaskFilter.Blur.NORMAL)
+              }
+              private val lineP = mk(Color.WHITE, Paint.Style.STROKE, 2.2f * d)
+              private val iconP = mk(0xFF4D8BFF.toInt(), Paint.Style.STROKE, 1.8f * d)
+              private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.WHITE
+                  textAlign = Paint.Align.CENTER
+                  textSize = c.sw() * 0.031f
+                  typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+              }
+              private val dot = mk(0xFFFF1010.toInt())
+
+              init {
+                  setLayerType(LAYER_TYPE_SOFTWARE, null)
+                  isClickable = true
+              }
+
+              override fun onDraw(cv: Canvas) {
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+                  val s = 4f * d
+                  val p = Path().apply {
+                      moveTo(w * 0.17f, s)
+                      lineTo(w * 0.83f, s)
+                      lineTo(w - s, h / 2)
+                      lineTo(w * 0.83f, h - s)
+                      lineTo(w * 0.17f, h - s)
+                      lineTo(s, h / 2)
+                      close()
+                  }
+                  fillP.shader = LinearGradient(
+                      0f, 0f, 0f, h, alphaOf(col, 0x20), alphaOf(col, 0x70), Shader.TileMode.CLAMP
+                  )
+                  cv.drawPath(p, fillP)
+                  cv.drawPath(p, strokeP)
+
+                  val ly = h - s - 1f * d
+                  cv.drawLine(w * 0.38f, ly, w * 0.62f, ly, glowP)
+                  lineP.color = if (col == RED) 0xFFFFB0B8.toInt() else 0xFF9CC2FF.toInt()
+                  cv.drawLine(w * 0.40f, ly, w * 0.60f, ly, lineP)
+
+                  val ty = if (icon == 0) h / 2 + txt.textSize * 0.35f else h * 0.76f
+                  cv.drawText(label, w / 2, ty, txt)
+                  if (badge) {
+                      cv.drawCircle(w / 2 + txt.measureText(label) / 2 + 9f * d, ty - txt.textSize * 0.9f, 4.5f * d, dot)
+                  }
+
+                  val cx = w / 2
+                  val cy = h * 0.34f
+                  when (icon) {
+                      1 -> {
+                          cv.drawRoundRect(RectF(cx - 10 * d, cy - 8 * d, cx + 10 * d, cy + 8 * d), 2 * d, 2 * d, iconP)
+                          cv.drawLine(cx - 10 * d, cy - 3 * d, cx + 10 * d, cy - 3 * d, iconP)
+                          cv.drawLine(cx + 2 * d, cy - 3 * d, cx + 2 * d, cy + 8 * d, iconP)
+                      }
+                      2 -> {
+                          val a = 11 * d
+                          val l = 4 * d
+                          val br = Path()
+                          fun corner(x: Float, y: Float, sx: Float, sy: Float) {
+                              br.moveTo(x, y + sy * l)
+                              br.lineTo(x, y)
+                              br.lineTo(x + sx * l, y)
+                          }
+                          corner(cx - a, cy - a, 1f, 1f)
+                          corner(cx + a, cy - a, -1f, 1f)
+                          corner(cx - a, cy + a, 1f, -1f)
+                          corner(cx + a, cy + a, -1f, -1f)
+                          cv.drawPath(br, iconP)
+                          cv.drawCircle(cx, cy, 4.5f * d, iconP)
+                      }
+                  }
+              }
+          }
+
+          class GameCard(
+              c: Context,
+              private val title: String,
+              private val dur: String,
+              private val icon: Drawable?
+          ) : View(c) {
+              private val d = c.resources.displayMetrics.density
+              private val pad = 14f * d
+              var onOpen: (() -> Unit)? = null
+              var onEdit: (() -> Unit)? = null
+              private var lx = 0f
+              private var ly = 0f
+
+              private val glowP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  strokeWidth = 9f * d
+                  maskFilter = BlurMaskFilter(10f * d, BlurMaskFilter.Blur.NORMAL)
+                  setAlpha(170)
+              }
+              private val edgeP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  strokeWidth = 2.2f * d
+              }
+              private val fillP = Paint(Paint.ANTI_ALIAS_FLAG)
+              private val streak = mk(0x40FFD2A0, Paint.Style.STROKE, 2f * d)
+              private val circ = mk(0x99000000.toInt())
+              private val glyph = mk(Color.WHITE, Paint.Style.STROKE, 2f * d)
+              private val titleP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.WHITE
+                  typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+              }
+              private val durP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xDDFFFFFF.toInt() }
+              private val letterP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.WHITE
+                  textAlign = Paint.Align.CENTER
+                  typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+              }
+
+              init {
+                  setLayerType(LAYER_TYPE_SOFTWARE, null)
+                  setOnClickListener {
+                      val iw = width - 2 * pad
+                      val ex = width - pad - 0.097f * iw
+                      val ey = pad + 0.097f * iw
+                      if (hypot(lx - ex, ly - ey) < 0.09f * iw) onEdit?.invoke() else onOpen?.invoke()
+                  }
+              }
+
+              override fun onTouchEvent(e: MotionEvent): Boolean {
+                  if (e.action == MotionEvent.ACTION_DOWN) {
+                      lx = e.x
+                      ly = e.y
+                  }
+                  return super.onTouchEvent(e)
+              }
+
+              override fun onDraw(cv: Canvas) {
+                  val l = pad
+                  val t = pad
+                  val r = width - pad
+                  val b = height - pad
+                  val iw = r - l
+                  val ih = b - t
+                  val cut = 0.05f * iw
+                  val path = Path().apply {
+                      moveTo(l + cut, t); lineTo(r - cut, t); lineTo(r, t + cut); lineTo(r, b - cut)
+                      lineTo(r - cut, b); lineTo(l + cut, b); lineTo(l, b - cut); lineTo(l, t + cut)
+                      close()
+                  }
+                  val edgeShader = LinearGradient(
+                      l, t, r, b, intArrayOf(RED, 0xFF8E2BD0.toInt(), BLUE),
+                      floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+                  )
+                  glowP.shader = edgeShader
+                  cv.drawPath(path, glowP)
+
+                  cv.save()
+                  cv.clipPath(path)
+                  fillP.shader = LinearGradient(
+                      l, t, r, b,
+                      intArrayOf(0xFF14090A.toInt(), 0xFFB4521B.toInt(), 0xFF2A1208.toInt()),
+                      floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+                  )
+                  cv.drawRect(l, t, r, b, fillP)
+                  fillP.shader = RadialGradient(
+                      l + iw * 0.62f, t + ih * 0.45f, iw * 0.45f,
+                      0xAAFFA040.toInt(), 0x00FFA040, Shader.TileMode.CLAMP
+                  )
+                  cv.drawRect(l, t, r, b, fillP)
+                  cv.drawLine(l + iw * 0.45f, b, r - iw * 0.02f, t + ih * 0.18f, streak)
+                  cv.drawLine(l + iw * 0.55f, b, r, t + ih * 0.30f, streak)
+                  fillP.shader = LinearGradient(
+                      0f, t + ih * 0.45f, 0f, b, 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP
+                  )
+                  cv.drawRect(l, t, r, b, fillP)
+                  fillP.shader = null
+                  cv.restore()
+
+                  edgeP.shader = edgeShader
+                  cv.drawPath(path, edgeP)
+
+                  val cr = 0.047f * iw
+                  val off = 0.097f * iw
+                  val s = cr * 0.4f
+                  val x1 = l + off
+                  val y1 = t + off
+                  cv.drawCircle(x1, y1, cr, circ)
+                  val br = Path()
+                  fun corner(x: Float, y: Float, sx: Float, sy: Float) {
+                      br.moveTo(x, y + sy * s * 0.6f); br.lineTo(x, y); br.lineTo(x + sx * s * 0.6f, y)
+                  }
+                  corner(x1 - s, y1 - s, 1f, 1f); corner(x1 + s, y1 - s, -1f, 1f)
+                  corner(x1 - s, y1 + s, 1f, -1f); corner(x1 + s, y1 + s, -1f, -1f)
+                  cv.drawPath(br, glyph)
+
+                  val x2 = r - off
+                  cv.drawCircle(x2, y1, cr, circ)
+                  cv.drawLine(x2 - s, y1 + s, x2 + s, y1 - s, glyph)
+                  cv.drawLine(x2 - s * 1.2f, y1 + s * 1.3f, x2 - s * 0.4f, y1 + s * 1.3f, glyph)
+
+                  val isz = 0.184f * iw
+                  val ix = l + 0.072f * iw
+                  val iy = b - 0.074f * iw - isz
+                  cv.save()
+                  val rp = Path().apply {
+                      addRoundRect(RectF(ix, iy, ix + isz, iy + isz), 0.2f * isz, 0.2f * isz, Path.Direction.CW)
+                  }
+                  cv.clipPath(rp)
+                  if (icon != null) {
+                      icon.setBounds(ix.toInt(), iy.toInt(), (ix + isz).toInt(), (iy + isz).toInt())
+                      icon.draw(cv)
+                  } else {
+                      fillP.shader = LinearGradient(
+                          ix, iy, ix + isz, iy + isz, 0xFF2D6BFF.toInt(), 0xFF7A2BFF.toInt(), Shader.TileMode.CLAMP
+                      )
+                      cv.drawRect(ix, iy, ix + isz, iy + isz, fillP)
+                      fillP.shader = null
+                      letterP.textSize = isz * 0.5f
+                      cv.drawText(title.take(1), ix + isz / 2, iy + isz * 0.66f, letterP)
+                  }
+                  cv.restore()
+
+                  titleP.textSize = iw * 0.049f
+                  durP.textSize = iw * 0.04f
+                  val tx = ix + isz + 0.044f * iw
+                  cv.drawText(title, tx, iy + isz * 0.38f, titleP)
+                  cv.drawText(dur, tx, iy + isz * 0.84f, durP)
+              }
+          }
+
+          class BottomNav(c: Context, private val onSelect: (Int) -> Unit) : View(c) {
+              private val d = c.resources.displayMetrics.density
+              private val fillP = Paint(Paint.ANTI_ALIAS_FLAG)
+              private val edge = mk(0x55FFFFFF, Paint.Style.STROKE, 1.2f * d)
+              private val red = mk(RED, Paint.Style.STROKE, 2f * d)
+              private val redGlow = mk(RED, Paint.Style.STROKE, 4f * d).apply {
+                  maskFilter = BlurMaskFilter(6f * d, BlurMaskFilter.Blur.NORMAL)
+              }
+              private val ip = mk(GRAY, Paint.Style.STROKE, 2.2f * d)
+              private val ifill = mk(GRAY)
+              private val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  textAlign = Paint.Align.CENTER
+                  textSize = c.sw() * 0.03f
+              }
+              private val labels = arrayOf("Pustaka Game", "Konsol", "Fitur")
+              private val xs = floatArrayOf(0.227f, 0.5f, 0.78f)
+
+              var sel: Int = 0
+                  set(v) {
+                      field = v
+                      invalidate()
+                  }
+
+              init {
+                  setLayerType(LAYER_TYPE_SOFTWARE, null)
+              }
+
+              override fun onTouchEvent(e: MotionEvent): Boolean {
+                  if (e.action == MotionEvent.ACTION_UP) {
+                      val fx = e.x / width
+                      var best = 0
+                      for (i in xs.indices) if (abs(xs[i] - fx) < abs(xs[best] - fx)) best = i
+                      onSelect(best)
+                  }
+                  return true
+              }
+
+              override fun onDraw(cv: Canvas) {
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+                  val p = Path().apply {
+                      moveTo(0f, h)
+                      lineTo(0.07f * w, 0.28f * h)
+                      quadTo(0.5f * w, -0.04f * h, 0.93f * w, 0.28f * h)
+                      lineTo(w, h)
+                      close()
+                  }
+                  fillP.shader = LinearGradient(0f, 0f, 0f, h, 0xFF141821.toInt(), 0xFF080A10.toInt(), Shader.TileMode.CLAMP)
+                  cv.drawPath(p, fillP)
+                  cv.drawPath(p, edge)
+                  cv.drawLine(0.10f * w, 0.20f * h, 0.35f * w, 0.135f * h, redGlow)
+                  cv.drawLine(0.10f * w, 0.20f * h, 0.35f * w, 0.135f * h, red)
+
+                  for (i in 0..2) {
+                      val col = if (i == sel) RED else GRAY
+                      val cx = xs[i] * w
+                      drawIcon(cv, i, cx, h * 0.40f, 15f * d, col)
+                      lp.color = col
+                      cv.drawText(labels[i], cx, h * 0.90f, lp)
+                  }
+              }
+
+              private fun drawIcon(cv: Canvas, i: Int, cx: Float, cy: Float, s: Float, col: Int) {
+                  ip.color = col
+                  ifill.color = col
+                  when (i) {
+                      0 -> {
+                          val p = Path().apply {
+                              moveTo(cx - s, cy + s * 0.6f)
+                              lineTo(cx - s * 0.45f, cy - s * 0.6f)
+                              lineTo(cx, cy + s * 0.1f)
+                              lineTo(cx + s * 0.45f, cy - s * 0.6f)
+                              lineTo(cx + s, cy + s * 0.6f)
+                          }
+                          cv.drawPath(p, ip)
+                          cv.drawLine(cx - s * 0.45f, cy + s * 0.75f, cx, cy + s * 0.25f, ip)
+                          cv.drawLine(cx, cy + s * 0.25f, cx + s * 0.45f, cy + s * 0.75f, ip)
+                      }
+                      1 -> {
+                          cv.drawRoundRect(RectF(cx - s, cy - s * 0.85f, cx + s, cy + s * 0.85f), 3 * d, 3 * d, ip)
+                          cv.drawRect(cx - s * 0.6f, cy - s * 0.45f, cx - s * 0.1f, cy + s * 0.45f, ifill)
+                          cv.drawRect(cx + s * 0.1f, cy - s * 0.45f, cx + s * 0.6f, cy - s * 0.05f, ifill)
+                          cv.drawRect(cx + s * 0.1f, cy + s * 0.1f, cx + s * 0.6f, cy + s * 0.45f, ifill)
+                      }
+                      else -> {
+                          val hx = Path()
+                          for (k in 0 until 6) {
+                              val a = k * PI / 3
+                              val x = cx + (s * cos(a)).toFloat()
+                              val y = cy + (s * sin(a)).toFloat()
+                              if (k == 0) hx.moveTo(x, y) else hx.lineTo(x, y)
+                          }
+                          hx.close()
+                          cv.drawPath(hx, ip)
+                          val st = Path()
+                          for (k in 0 until 10) {
+                              val r = if (k % 2 == 0) s * 0.55f else s * 0.24f
+                              val a = -PI / 2 + k * PI / 5
+                              val x = cx + (r * cos(a)).toFloat()
+                              val y = cy + (r * sin(a)).toFloat()
+                              if (k == 0) st.moveTo(x, y) else st.lineTo(x, y)
+                          }
+                          st.close()
+                          cv.drawPath(st, ifill)
+                      }
+                  }
+              }
+          }
+          EOF_FILE
+          cat > app/src/main/java/com/lutfikreji/armoury/MainActivity.kt <<'EOF_FILE'
+          package com.lutfikreji.armoury
+
+          import android.app.Activity
+          import android.app.ActivityManager
+          import android.app.usage.UsageStatsManager
+          import android.content.Context
+          import android.content.Intent
+          import android.content.IntentFilter
+          import android.graphics.Color
+          import android.graphics.drawable.Drawable
+          import android.graphics.drawable.GradientDrawable
+          import android.net.Uri
+          import android.os.BatteryManager
+          import android.os.Build
+          import android.os.Bundle
+          import android.provider.MediaStore
+          import android.provider.Settings
+          import android.view.Gravity
+          import android.view.MotionEvent
+          import android.view.View
+          import android.view.ViewGroup
+          import android.widget.FrameLayout
+          import android.widget.HorizontalScrollView
+          import android.widget.LinearLayout
+          import android.widget.ScrollView
+          import android.widget.Space
+          import android.widget.Switch
+          import android.widget.TextView
+          import android.widget.Toast
+          import kotlin.math.abs
+          import kotlin.math.min
+          import kotlin.math.roundToInt
+
+          val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+          val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+          class MainActivity : Activity() {
+
+              data class Game(val name: String, val pkg: String?, val icon: Drawable?)
+
+              private lateinit var content: FrameLayout
+              private lateinit var top: TopBar
+              private lateinit var nav: BottomNav
+              private var tab = 0
+
+              private val known = listOf(
+                  "com.dts.freefiremax", "com.dts.freefireth", "com.mobile.legends",
+                  "com.tencent.ig", "com.miHoYo.GenshinImpact",
+                  "com.activision.callofduty.shooter", "com.HoYoverse.hkrpgoversea"
+              )
+
+              private fun dpi(v: Float): Int = dp(v).toInt()
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  window.statusBarColor = BG
+                  window.navigationBarColor = BG
+
+                  val root = FrameLayout(this)
+                  root.setBackgroundColor(BG)
+                  root.addView(WatermarkView(this), FrameLayout.LayoutParams(MATCH, MATCH))
+
+                  val col = LinearLayout(this)
+                  col.orientation = LinearLayout.VERTICAL
+                  top = TopBar(this)
+                  content = FrameLayout(this)
+                  nav = BottomNav(this) { show(it) }
+                  col.addView(top, LinearLayout.LayoutParams(MATCH, dpi(64f)))
+                  col.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
+                  col.addView(nav, LinearLayout.LayoutParams(MATCH, dpi(80f)))
+                  root.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+                  setContentView(root)
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  show(tab)
+              }
+
+              private fun show(i: Int) {
+                  tab = i
+                  content.removeAllViews()
+                  top.title = arrayOf("Pustaka Game", "Konsol", "Fitur")[i]
+                  nav.sel = i
+                  val page = when (i) {
+                      0 -> libraryPage()
+                      1 -> consolePage()
+                      else -> featurePage()
+                  }
+                  content.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
+              }
+
+              private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+              private fun loadGames(): List<Game> {
+                  val out = ArrayList<Game>()
+                  for (p in known) {
+                      try {
+                          val ai = packageManager.getApplicationInfo(p, 0)
+                          out.add(Game(packageManager.getApplicationLabel(ai).toString(), p, packageManager.getApplicationIcon(ai)))
+                      } catch (e: Exception) {
+                      }
+                  }
+                  if (out.isEmpty()) {
+                      listOf("Free Fire MAX", "Mobile Legends", "Genshin Impact").forEach { out.add(Game(it, null, null)) }
+                  }
+                  return out
+              }
+
+              private fun durationText(pkg: String?): String {
+                  var ms = 0L
+                  if (pkg != null) {
+                      try {
+                          val m = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+                          val now = System.currentTimeMillis()
+                          val map = m.queryAndAggregateUsageStats(now - 365L * 24 * 3600 * 1000, now)
+                          ms = map[pkg]?.totalTimeInForeground ?: 0L
+                      } catch (e: Exception) {
+                      }
+                  }
+                  val min = ms / 60000
+                  return "Catatan durasi: ${min / 60} Jam ${min % 60} Mnt"
+              }
+
+              private fun libraryPage(): View {
+                  val games = loadGames()
+                  val sw = resources.displayMetrics.widthPixels
+                  val pad = dp(14f)
+                  val inner = sw * 0.76f
+                  val cardW = (inner + 2 * pad).toInt()
+                  val cardH = (inner * 0.6f + 2 * pad).toInt()
+                  val side = (sw - cardW) / 2
+
+                  val row = LinearLayout(this)
+                  row.orientation = LinearLayout.HORIZONTAL
+                  row.setPadding(side, 0, side, 0)
+                  for (g in games) {
+                      val card = GameCard(this, g.name, durationText(g.pkg), g.icon)
+                      card.onOpen = {
+                          val intent = if (g.pkg != null) packageManager.getLaunchIntentForPackage(g.pkg) else null
+                          if (intent != null) startActivity(intent) else toast("Game belum terpasang")
+                      }
+                      card.onEdit = {
+                          try {
+                              startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                          } catch (e: Exception) {
+                          }
+                      }
+                      row.addView(card, LinearLayout.LayoutParams(cardW, cardH))
+                  }
+
+                  val n = games.size
+                  val hsv = HorizontalScrollView(this)
+                  hsv.isHorizontalScrollBarEnabled = false
+                  hsv.overScrollMode = View.OVER_SCROLL_NEVER
+                  hsv.addView(row)
+                  hsv.setOnScrollChangeListener { _, x, _, _, _ -> scaleCards(row, x, cardW, side, sw) }
+                  hsv.setOnTouchListener { _, e ->
+                      if (e.action == MotionEvent.ACTION_UP || e.action == MotionEvent.ACTION_CANCEL) {
+                          val i = (hsv.scrollX / cardW.toFloat()).roundToInt().coerceIn(0, n - 1)
+                          hsv.smoothScrollTo(i * cardW, 0)
+                          true
+                      } else false
+                  }
+                  hsv.post { scaleCards(row, hsv.scrollX, cardW, side, sw) }
+
+                  val bw = (sw * 0.43f).toInt()
+                  val bh = (sw * 0.17f).toInt()
+                  val sbw = (sw * 0.275f).toInt()
+                  val sbh = (sw * 0.157f).toInt()
+                  val off = (sw * 0.093f).toInt()
+                  val m = (sw * 0.06f).toInt()
+
+                  val red = HexButton(this, "Profil Skenario", RED, 0, true)
+                  red.setOnClickListener { toast("Profil skenario belum diatur") }
+                  val left = HexButton(this, "Situs resmi", BLUE, 1, false)
+                  left.setOnClickListener {
+                      try {
+                          startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://rog.asus.com/id/")))
+                      } catch (e: Exception) {
+                          toast("Tidak bisa membuka situs")
+                      }
+                  }
+                  val right = HexButton(this, "Rekaman saya", BLUE, 2, false)
+                  right.setOnClickListener {
+                      try {
+                          startActivity(Intent(Intent.ACTION_VIEW, MediaStore.Video.Media.EXTERNAL_CONTENT_URI))
+                      } catch (e: Exception) {
+                          toast("Galeri tidak ditemukan")
+                      }
+                  }
+
+                  val box = FrameLayout(this)
+                  box.addView(red, FrameLayout.LayoutParams(bw, bh, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+                  val lp = FrameLayout.LayoutParams(sbw, sbh, Gravity.TOP or Gravity.START)
+                  lp.topMargin = off
+                  lp.marginStart = m
+                  box.addView(left, lp)
+                  val rp = FrameLayout.LayoutParams(sbw, sbh, Gravity.TOP or Gravity.END)
+                  rp.topMargin = off
+                  rp.marginEnd = m
+                  box.addView(right, rp)
+
+                  val page = LinearLayout(this)
+                  page.orientation = LinearLayout.VERTICAL
+                  page.addView(Space(this), LinearLayout.LayoutParams(MATCH, 0, 1.15f))
+                  page.addView(hsv, LinearLayout.LayoutParams(MATCH, cardH))
+                  page.addView(Space(this), LinearLayout.LayoutParams(MATCH, dpi(20f)))
+                  page.addView(box, LinearLayout.LayoutParams(MATCH, bh + off))
+                  page.addView(Space(this), LinearLayout.LayoutParams(MATCH, 0, 1f))
+                  return page
+              }
+
+              private fun scaleCards(row: LinearLayout, sx: Int, cardW: Int, side: Int, sw: Int) {
+                  val vc = sx + sw / 2f
+                  for (i in 0 until row.childCount) {
+                      val ch = row.getChildAt(i)
+                      val c = side + i * cardW + cardW / 2f
+                      val dist = min(1f, abs(c - vc) / cardW)
+                      ch.scaleX = 1f - 0.06f * dist
+                      ch.scaleY = ch.scaleX
+                      ch.alpha = 1f - 0.45f * dist
+                  }
+              }
+
+              private fun panelBg(): GradientDrawable {
+                  val g = GradientDrawable()
+                  g.setColor(0x330A1230)
+                  g.setStroke(dpi(1f), alphaOf(BLUE, 0x99))
+                  g.cornerRadius = dp(8f)
+                  return g
+              }
+
+              private fun panel(k: String, v: String): View {
+                  val l = LinearLayout(this)
+                  l.orientation = LinearLayout.VERTICAL
+                  l.setPadding(dpi(16f), dpi(12f), dpi(16f), dpi(12f))
+                  l.background = panelBg()
+                  val a = TextView(this)
+                  a.text = k
+                  a.setTextColor(GRAY)
+                  a.textSize = 12f
+                  val b = TextView(this)
+                  b.text = v
+                  b.setTextColor(Color.WHITE)
+                  b.textSize = 17f
+                  l.addView(a)
+                  l.addView(b)
+                  return l
+              }
+
+              private fun scrollPage(items: List<View>): View {
+                  val col = LinearLayout(this)
+                  col.orientation = LinearLayout.VERTICAL
+                  col.setPadding(dpi(22f), dpi(16f), dpi(22f), dpi(16f))
+                  for (v in items) {
+                      val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+                      lp.bottomMargin = dpi(12f)
+                      col.addView(v, lp)
+                  }
+                  val sv = ScrollView(this)
+                  sv.isVerticalScrollBarEnabled = false
+                  sv.addView(col)
+                  return sv
+              }
+
+              private fun consolePage(): View {
+                  val mi = ActivityManager.MemoryInfo()
+                  (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
+                  val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                  val lvl = bat?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                  return scrollPage(
+                      listOf(
+                          panel("Perangkat", "${Build.MANUFACTURER} ${Build.MODEL}"),
+                          panel("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"),
+                          panel("Prosesor", Build.HARDWARE),
+                          panel("RAM", "${mi.totalMem / 1048576} MB"),
+                          panel("Baterai", if (lvl >= 0) "$lvl%" else "-")
+                      )
+                  )
+              }
+
+              private fun featurePage(): View {
+                  val sp = getSharedPreferences("fitur", Context.MODE_PRIVATE)
+                  val rows = listOf("Mode Performa", "Jangan Ganggu saat Bermain", "Overlay FPS", "Lampu Aura").map { name ->
+                      val row = LinearLayout(this)
+                      row.orientation = LinearLayout.HORIZONTAL
+                      row.gravity = Gravity.CENTER_VERTICAL
+                      row.setPadding(dpi(16f), dpi(14f), dpi(16f), dpi(14f))
+                      row.background = panelBg()
+                      val t = TextView(this)
+                      t.text = name
+                      t.setTextColor(Color.WHITE)
+                      t.textSize = 16f
+                      val s = Switch(this)
+                      s.isChecked = sp.getBoolean(name, false)
+                      s.setOnCheckedChangeListener { _, v -> sp.edit().putBoolean(name, v).apply() }
+                      row.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
+                      row.addView(s)
+                      row as View
+                  }
+                  return scrollPage(rows)
+              }
+          }
+          EOF_FILE
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build APK debug
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArmouryUI-debug
+          path: app/build/outputs/apk/debug/*.apk
